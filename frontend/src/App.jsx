@@ -1,12 +1,11 @@
 /* ===================================================================
-   APP.JSX — Astra Pure 3D Galaxy Interface
-   Full-screen 3D interactive galaxy with floating type area
+   APP.JSX — Astra Simple Chat Interface
+   Clean, minimal chat UI with SSE streaming from the Rust backend.
+   (No 3D background — kept simple for now.)
    =================================================================== */
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { ParticleField, particleEngine } from './components/ParticleField';
+import React, { useState, useEffect, useRef } from 'react';
 import { ChatDock } from './components/ChatDock';
-import { FaceRecognition } from './components/FaceRecognition';
 import './App.css';
 
 function formatMessage(text) {
@@ -65,6 +64,7 @@ export default function App() {
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
 
+        let finished = false;
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed.startsWith('data:')) continue;
@@ -77,12 +77,13 @@ export default function App() {
               fullText += payload.token;
               setStreamingText(fullText);
             }
-            if (payload.done) break;
+            if (payload.done) { finished = true; break; }
           } catch {
             fullText += dataStr;
             setStreamingText(fullText);
           }
         }
+        if (finished) break;
       }
 
       setStreamingText(null);
@@ -90,7 +91,6 @@ export default function App() {
         ...prev,
         { id: 'b-' + Date.now(), type: 'bot', text: fullText },
       ]);
-      particleEngine.success();
     } catch {
       setStreamingText(null);
       setMessages((prev) => [
@@ -101,72 +101,55 @@ export default function App() {
           text: "✨ Astra is ready! (Note: Running in resilient mode until local LLM server is active).",
         },
       ]);
-      particleEngine.error();
     } finally {
       setIsGenerating(false);
     }
   };
 
-  // Face recognition greeting handler
-  const handleFaceRecognized = useCallback(
-    (name) => {
-      // Auto-send a greeting request through the chat pipeline
-      handleSendMessage(
-        `The user "${name}" has just been recognized by the face recognition camera. Greet them warmly and personally by name! Be enthusiastic and welcoming. Keep it brief (1-2 sentences).`
-      );
-    },
-    [isGenerating]
-  );
-
   const hasMessages = messages.length > 0 || streamingText !== null;
 
-  // Derive galaxy particle state from conversation activity
-  const chatState = useMemo(() => {
-    if (streamingText !== null && streamingText.length > 0) return 'streaming';
-    if (isGenerating) return 'thinking';
-    return 'idle';
-  }, [isGenerating, streamingText]);
-
   return (
-    <div className="galaxy-app">
-      {/* Fully Occupied 3D Galaxy Canvas */}
-      <ParticleField chatState={chatState} />
+    <div className="simple-app">
+      {/* Header */}
+      <header className="app-header">
+        <div className="app-header__badge">✨</div>
+        <h1 className="app-header__title">Astra</h1>
+        <p className="app-header__subtitle">AI Tech Fest Mascot</p>
+      </header>
 
-      {/* Floating Translucent Message Stream (only appears when chatting) */}
-      {hasMessages && (
-        <div className="messages-stream">
-          {messages.map((msg) => (
-            <div key={msg.id} className={`message message--${msg.type}`}>
-              <span dangerouslySetInnerHTML={{ __html: formatMessage(msg.text) }} />
-            </div>
-          ))}
+      {/* Messages */}
+      <main className="chat-scroll">
+        {hasMessages && (
+          <div className="messages-stream">
+            {messages.map((msg) => (
+              <div key={msg.id} className={`message message--${msg.type}`}>
+                <span dangerouslySetInnerHTML={{ __html: formatMessage(msg.text) }} />
+              </div>
+            ))}
 
-          {streamingText !== null && (
-            <div className="message message--bot">
-              {streamingText ? (
-                <>
-                  <span dangerouslySetInnerHTML={{ __html: formatMessage(streamingText) }} />
-                  <span className="stream-cursor">▌</span>
-                </>
-              ) : (
-                <div className="typing-dots">
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                </div>
-              )}
-            </div>
-          )}
+            {streamingText !== null && (
+              <div className="message message--bot">
+                {streamingText ? (
+                  <>
+                    <span dangerouslySetInnerHTML={{ __html: formatMessage(streamingText) }} />
+                    <span className="stream-cursor">▌</span>
+                  </>
+                ) : (
+                  <div className="typing-dots">
+                    <span></span>
+                    <span></span>
+                  </div>
+                )}
+              </div>
+            )}
 
-          <div ref={messagesEndRef} />
-        </div>
-      )}
+            <div ref={messagesEndRef} />
+          </div>
+        )}
+      </main>
 
-      {/* The Type Area — Clean, Floating Input Bar */}
+      {/* Chat Input */}
       <ChatDock onSendMessage={handleSendMessage} isGenerating={isGenerating} />
-
-      {/* Face Recognition — Webcam Preview (Bottom Left) */}
-      <FaceRecognition onFaceRecognized={handleFaceRecognized} />
     </div>
   );
 }
